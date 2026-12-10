@@ -517,7 +517,7 @@ java -jar target\apteka-3.0.0.jar
 | [#17](https://github.com/kohana1232/kzp-labs-kopchekchi/issues/17) | Тести поліморфізму та сумісності звіту | `mvnw verify`, CI |
 | [#18](https://github.com/kohana1232/kzp-labs-kopchekchi/issues/18) | README, REPORT, javadoc, версія, CI | зелений CI, JAR-артефакт |
 
-Pull Request `lab03 → main` закриває всі шість Issues через `Closes #N`.
+[Pull Request #19](https://github.com/kohana1232/kzp-labs-kopchekchi/pull/19) `lab03 → main` закриває всі шість Issues через `Closes #N`.
 
 ## 12. Порівняння поведінки
 
