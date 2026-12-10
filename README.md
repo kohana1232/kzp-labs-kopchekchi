@@ -141,3 +141,78 @@ java -cp out src.MedicineTest
 Репозиторій: https://github.com/kohana1232/kzp-lab01-kopchekchi
 
 Гілка лабораторної №2: `lab02`.
+---
+
+## Лабораторна робота №3
+
+**Тема:** Спадкування, інтерфейси й поліморфізм у Java-проєкті  
+**Варіант:** 11 — «Аптека»  
+**Версія:** 3.0.0 (Git-тег `v3.0.0`)
+
+### Ієрархія класів
+
+```text
+Medicine (abstract)               спільні поля та інваріанти, equals/hashCode
+├── PrescriptionMedicine (final)  availabilityScore = max(0, 50 − 0.25 × ціна)
+└── FreeMedicine (final)          availabilityScore = max(0, 100 − 0.20 × ціна)
+
+MedicineKind (enum)               PRESCRIPTION («рецептурний»), FREE («безрецептурний»)
+ExpiryPrescription (record)       збережено з ЛР №2
+```
+
+- `Medicine.fromCsv()` читає той самий формат CSV `name;form;price;daysToExpire;prescription` і створює потрібний підтип.
+- Поліморфний метод — `availabilityScore()` (оцінка доступності, 0–100). `Main` викликає його через тип `Medicine` без `if`/`switch` за підтипом.
+- Рівність: два препарати рівні, якщо в них однаковий підтип, назва та форма випуску. Перевіряється в `HashSet` і `HashMap`.
+
+### Структура
+
+- `src/Medicine.java` — абстрактний базовий клас.
+- `src/PrescriptionMedicine.java`, `src/FreeMedicine.java` — підтипи.
+- `src/MedicineKind.java` — enum категорії.
+- `src/Main.java` — читання CSV, попередній звіт і новий розділ «Оцінка доступності».
+- `tests/MedicineJUnitTest.java` — 10 тестів ЛР №2.
+- `tests/MedicineHierarchyTest.java` — 15 тестів ієрархії, enum, поліморфізму та рівності.
+- `tests/MainReportTest.java` — 2 тести сумісності звіту.
+- `data/duplicates.csv` — дані для демонстрації рівності (дублікати й однакова назва в різних підтипах).
+
+### Збирання та запуск
+
+Windows (PowerShell):
+
+```powershell
+.\mvnw.cmd clean test
+.\mvnw.cmd verify
+.\mvnw.cmd package
+java -jar target\apteka-3.0.0.jar
+java -jar target\apteka-3.0.0.jar --input data\duplicates.csv --output out\duplicates.txt
+```
+
+Ubuntu / macOS:
+
+```bash
+./mvnw clean test
+./mvnw verify
+./mvnw package
+java -jar target/apteka-3.0.0.jar
+```
+
+### Результат для `data/input.csv`
+
+```text
+=== РЕЗУЛЬТАТИ: АПТЕКА ===
+Кількість коректних записів: 6
+Середня ціна: 95.17 грн
+Мінімум днів до завершення терміну: 30
+Рецептурних препаратів: 2
+--- Оцінка доступності (ЛР №3) ---
+Парацетамол (безрецептурний): 90.90
+Ібупрофен (безрецептурний): 83.00
+Амоксицилін (рецептурний): 20.00
+Цетрин (безрецептурний): 84.90
+Азитроміцин (рецептурний): 12.50
+Но-шпа (безрецептурний): 81.00
+Середня оцінка доступності: 62.05
+Унікальних препаратів: 6
+```
+
+Перші п'ять рядків звіту не змінилися порівняно з ЛР №1–2.

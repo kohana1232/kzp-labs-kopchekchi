@@ -6,13 +6,16 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 /**
- * Лабораторна робота №2.
+ * Лабораторні роботи №1–3.
  * Варіант 11 — Аптека.
- * Обробка препаратів за допомогою класів та record.
+ * Обробка препаратів через спільний тип {@link Medicine},
+ * його підтипи, enum {@link MedicineKind} та record.
  */
 public class Main {
 
@@ -62,7 +65,8 @@ public class Main {
                 return;
             }
 
-            String report = createReport(medicines);
+            String report = createReport(medicines)
+                    + createAvailabilitySection(medicines);
 
             System.out.print(report);
             saveReport(output, report);
@@ -110,7 +114,7 @@ public class Main {
      * @param medicines список препаратів
      * @return текстовий звіт
      */
-    private static String createReport(List<Medicine> medicines) {
+    static String createReport(List<Medicine> medicines) {
 
         int validCount = medicines.size();
         double totalPrice = 0;
@@ -149,6 +153,38 @@ public class Main {
     }
 
     /**
+     * Формує розділ звіту з оцінкою доступності препаратів.
+     * Усі препарати обробляються через спільний тип {@link Medicine}:
+     * метод {@link Medicine#availabilityScore()} виконує реалізація
+     * фактичного підтипу без перевірок if або switch за типом.
+     *
+     * @param medicines список препаратів різних підтипів
+     * @return текст розділу звіту
+     */
+    static String createAvailabilitySection(List<Medicine> medicines) {
+        StringBuilder section = new StringBuilder(
+                String.format(Locale.ROOT,
+                        "--- Оцінка доступності (ЛР №3) ---%n"));
+        double totalScore = 0;
+
+        for (Medicine medicine : medicines) {
+            double score = medicine.availabilityScore();
+            totalScore += score;
+            section.append(String.format(Locale.ROOT, "%s (%s): %.2f%n",
+                    medicine.getName(), medicine.getKind().label(), score));
+        }
+
+        Set<Medicine> unique = new HashSet<>(medicines);
+
+        section.append(String.format(Locale.ROOT,
+                "Середня оцінка доступності: %.2f%n"
+                + "Унікальних препаратів: %d%n",
+                totalScore / medicines.size(),
+                unique.size()));
+        return section.toString();
+    }
+
+    /**
      * Зберігає звіт у файл.
      *
      * @param output шлях до файлу
@@ -173,7 +209,7 @@ public class Main {
      * Виводить довідку про запуск програми.
      */
     private static void printHelp() {
-        System.out.println("Лабораторна №2. Варіант 11 — Аптека.");
+        System.out.println("Лабораторна №3. Варіант 11 — Аптека.");
         System.out.println("Параметри:");
         System.out.println("  --help          Показати довідку");
         System.out.println("  --input ШЛЯХ    Вхідний CSV-файл");
