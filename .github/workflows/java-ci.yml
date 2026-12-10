@@ -5,6 +5,9 @@ on:
     branches:
       - main
       - lab02-infrastructure
+      - lab03
+    tags:
+      - 'v*'
   pull_request:
     branches:
       - main
@@ -51,5 +54,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: apteka-${{ matrix.os }}
-          path: target/apteka-1.0-SNAPSHOT.jar
+          path: target/apteka-*.jar
           if-no-files-found: error
