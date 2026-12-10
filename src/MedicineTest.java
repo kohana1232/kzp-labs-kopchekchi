@@ -19,7 +19,7 @@ public class MedicineTest {
         }
 
         try {
-            new Medicine("", "Таблетки", 50, 30, false);
+            Medicine.create("", "Таблетки", 50, 30, false);
             System.out.println("Тест 2: FAIL");
         } catch (IllegalArgumentException e) {
             passed++;
@@ -27,7 +27,7 @@ public class MedicineTest {
         }
 
         try {
-            new Medicine("Ліки", "Таблетки", -10, 30, false);
+            Medicine.create("Ліки", "Таблетки", -10, 30, false);
             System.out.println("Тест 3: FAIL");
         } catch (IllegalArgumentException e) {
             passed++;
@@ -60,7 +60,7 @@ public class MedicineTest {
 
        
         Medicine freeMedicine =
-            new Medicine("Тест", "Таблетки", 0, 0, false);
+            Medicine.create("Тест", "Таблетки", 0, 0, false);
 
         if (freeMedicine.getPrice() == 0
                 && freeMedicine.getDaysToExpire() == 0) {
@@ -69,7 +69,7 @@ public class MedicineTest {
         }
 
         try {
-            new Medicine(null, "Таблетки", 50, 30, false);
+            Medicine.create(null, "Таблетки", 50, 30, false);
             System.out.println("Тест 8: FAIL");
         } catch (NullPointerException e) {
             passed++;
@@ -77,7 +77,7 @@ public class MedicineTest {
         }
 
         try {
-            new Medicine("Ліки", "Таблетки",
+            Medicine.create("Ліки", "Таблетки",
                     Double.NaN, 30, false);
             System.out.println("Тест 9: FAIL");
         } catch (IllegalArgumentException e) {

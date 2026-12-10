@@ -1,35 +1,43 @@
-
 package src;
 
 import java.util.Locale;
 import java.util.Objects;
 
 /**
- * Описує лікарський препарат аптеки.
- * Лабораторна робота №2, варіант 11.
+ * Спільний абстрактний тип лікарського препарату аптеки.
+ * Лабораторна робота №3, варіант 11 — «Аптека».
+ *
+ * <p>Містить спільні для всіх препаратів поля та інваріанти.
+ * Конкретну оцінку доступності визначають підтипи
+ * {@link PrescriptionMedicine} і {@link FreeMedicine}.</p>
  */
-public final class Medicine {
+public abstract class Medicine {
+
+    /** Кількість полів у CSV-рядку. */
+    private static final int CSV_FIELDS = 5;
 
     private final String name;
     private final String form;
     private final double price;
     private final int daysToExpire;
-    private final boolean prescription;
+    private final MedicineKind kind;
 
     /**
-     * Створює препарат і перевіряє правильність даних.
+     * Створює препарат і перевіряє спільні інваріанти.
+     * Викликається лише з конструкторів підтипів через {@code super(...)}.
      *
      * @param name назва препарату
      * @param form форма випуску
-     * @param price ціна
-     * @param daysToExpire днів до завершення терміну
-     * @param prescription чи потрібен рецепт
+     * @param price ціна, грн
+     * @param daysToExpire днів до завершення терміну придатності
+     * @param kind категорія препарату
      */
-    public Medicine(String name, String form, double price,
-                    int daysToExpire, boolean prescription) {
+    protected Medicine(String name, String form, double price,
+                       int daysToExpire, MedicineKind kind) {
 
         Objects.requireNonNull(name, "Назва не може бути null");
         Objects.requireNonNull(form, "Форма не може бути null");
+        Objects.requireNonNull(kind, "Категорія не може бути null");
 
         if (name.isBlank() || form.isBlank()) {
             throw new IllegalArgumentException(
@@ -53,21 +61,41 @@ public final class Medicine {
         this.form = form.trim();
         this.price = price;
         this.daysToExpire = daysToExpire;
-        this.prescription = prescription;
+        this.kind = kind;
     }
 
     /**
-     * Створює препарат із CSV-рядка.
+     * Створює препарат потрібного підтипу за ознакою рецептурності.
+     * Це єдине місце, де вхідна ознака перетворюється на конкретний підтип.
+     *
+     * @param name назва препарату
+     * @param form форма випуску
+     * @param price ціна, грн
+     * @param daysToExpire днів до завершення терміну придатності
+     * @param prescription чи потрібен рецепт
+     * @return рецептурний або безрецептурний препарат
+     */
+    public static Medicine create(String name, String form, double price,
+                                  int daysToExpire, boolean prescription) {
+        if (prescription) {
+            return new PrescriptionMedicine(name, form, price, daysToExpire);
+        }
+        return new FreeMedicine(name, form, price, daysToExpire);
+    }
+
+    /**
+     * Створює препарат із CSV-рядка формату
+     * {@code name;form;price;daysToExpire;prescription}.
      *
      * @param line CSV-рядок із п'ятьма полями
-     * @return об'єкт Medicine
+     * @return об'єкт відповідного підтипу
      */
     public static Medicine fromCsv(String line) {
         Objects.requireNonNull(line, "Рядок не може бути null");
 
         String[] fields = line.split(";", -1);
 
-        if (fields.length != 5) {
+        if (fields.length != CSV_FIELDS) {
             throw new IllegalArgumentException(
                 "Очікується рівно 5 полів"
             );
@@ -75,15 +103,15 @@ public final class Medicine {
 
         String prescriptionText = fields[4].trim();
 
-        if (!prescriptionText.equalsIgnoreCase("true")
-                && !prescriptionText.equalsIgnoreCase("false")) {
+        if (!"true".equalsIgnoreCase(prescriptionText)
+                && !"false".equalsIgnoreCase(prescriptionText)) {
             throw new IllegalArgumentException(
                 "prescription має бути true або false"
             );
         }
 
         try {
-            return new Medicine(
+            return create(
                 fields[0].trim(),
                 fields[1].trim(),
                 Double.parseDouble(fields[2].trim()),
@@ -97,29 +125,94 @@ public final class Medicine {
         }
     }
 
-    /** Повертає назву препарату. */
-    public String getName() {
+    /**
+     * Обчислює оцінку доступності препарату для покупця
+     * за шкалою від 0 до 100. Кожен підтип реалізує власне правило.
+     *
+     * @return оцінка доступності, від 0 до 100
+     */
+    public abstract double availabilityScore();
+
+    /**
+     * Повертає назву препарату.
+     *
+     * @return назва
+     */
+    public final String getName() {
         return name;
     }
 
-    /** Повертає форму випуску. */
-    public String getForm() {
+    /**
+     * Повертає форму випуску.
+     *
+     * @return форма випуску
+     */
+    public final String getForm() {
         return form;
     }
 
-    /** Повертає ціну. */
-    public double getPrice() {
+    /**
+     * Повертає ціну.
+     *
+     * @return ціна, грн
+     */
+    public final double getPrice() {
         return price;
     }
 
-    /** Повертає кількість днів до завершення терміну. */
-    public int getDaysToExpire() {
+    /**
+     * Повертає кількість днів до завершення терміну придатності.
+     *
+     * @return кількість днів
+     */
+    public final int getDaysToExpire() {
         return daysToExpire;
     }
 
-    /** Повертає ознаку рецептурності. */
-    public boolean isPrescription() {
-        return prescription;
+    /**
+     * Повертає категорію препарату.
+     *
+     * @return категорія
+     */
+    public final MedicineKind getKind() {
+        return kind;
+    }
+
+    /**
+     * Повертає ознаку рецептурності, визначену категорією.
+     *
+     * @return {@code true}, якщо потрібен рецепт
+     */
+    public final boolean isPrescription() {
+        return kind.isPrescriptionRequired();
+    }
+
+    /**
+     * Порівнює препарати за конкретним підтипом, назвою та формою випуску.
+     *
+     * @param other об'єкт для порівняння
+     * @return {@code true}, якщо препарати логічно рівні
+     */
+    @Override
+    public final boolean equals(Object other) {
+        if (this == other) {
+            return true;
+        }
+        if (other == null || getClass() != other.getClass()) {
+            return false;
+        }
+        Medicine medicine = (Medicine) other;
+        return name.equals(medicine.name) && form.equals(medicine.form);
+    }
+
+    /**
+     * Повертає хеш-код, узгоджений із {@link #equals(Object)}.
+     *
+     * @return хеш-код
+     */
+    @Override
+    public final int hashCode() {
+        return Objects.hash(getClass(), name, form);
     }
 
     /**
@@ -132,7 +225,7 @@ public final class Medicine {
         return String.format(
             Locale.ROOT,
             "%s (%s): %.2f грн, %d днів, рецепт: %s",
-            name, form, price, daysToExpire, prescription
+            name, form, price, daysToExpire, isPrescription()
         );
     }
 }
