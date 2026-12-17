@@ -735,3 +735,127 @@ Local verification: Maven verify: BUILD SUCCESS; 42 tests passed; previous repor
 
 
 PR: https://github.com/kohana1232/kzp-labs-kopchekchi/pulls?q=is%3Apr+head%3Alab04 
+
+
+# Лабораторна робота №5 — Параметризоване сховище, винятки й CSV-експорт у Java-проєкті
+
+## 1. Тема, номер і варіант
+Копчекчі М. М., варіант 11 «Аптека». Java 21, Windows 11/PowerShell, VS Code, Maven Wrapper. Репозиторій: https://github.com/kohana1232/kzp-labs-kopchekchi. Контрольний Java-стенд: Linux, Java 21; офіційні результати Maven та CI додаються після фактичних запусків.
+
+## 2. Мета
+Замість прямого накопичення у списку використовувати типобезпечне сховище, реалізувати універсальний CSV-експорт через анотації й рефлексію, документний імпорт з UTF-8 та cause власного винятку; довести незмінність значень round-trip.
+
+## 3. Стан до і після
+Попередня модель Medicine, підтипи, enum, record ExpiryPrescription, запити MedicineQueries та формат звіту ЛР №1–4 збережені. Main читає старий CSV у Repository<Medicine>, формує незмінний знімок, звіт і Repository<MedicineRecord>. Окремий плоский record забезпечує повну рівність експортованих полів, не змінюючи попередні equals/hashCode (ідентичність за підтипом, назвою, формою).
+
+## 4. Repository<T>
+T — конкретний тип без raw types. add(T) не приймає null; all() повертає List.copyOf(items) — не живе представлення, а незмінний знімок. find(Predicate<? super T>) повертає незмінний список відповідних записів у початковому порядку; предикат може приймати супертип T. Дублікати зберігаються.
+
+## 5. Модель даних
+| Поле | Java-тип | Назва CSV | Інваріант |
+|---|---|---|---|
+| expiresOn | LocalDate | придатність | не null, ISO yyyy-MM-dd |
+| form | String | форма | не null і не порожнє/пробільне |
+| name | String | назва | не null і не порожнє/пробільне |
+| prescription | boolean | рецепт | true/false |
+| price | double | ціна | скінченна, невід'ємна |
+
+Поля показані в порядку Java-імен за зростанням. Для старої відносної придатності використовуємо referenceDate ЛР №4 — 2026-12-17; наприклад 30 днів = 2027-01-16. Дата не залежить від системного годинника. Ключ демонстрації — name + form. Record генерує equals/hashCode для всіх п'яти полів, тому однаковий ключ не приховує різницю в ціні, даті або рецепті.
+
+## 6. @CsvColumn
+@Retention(RUNTIME), @Target(FIELD), єдиний елемент String value(). У MedicineRecord анотації компонентів поширюються на згенеровані поля. Назви стовпців беруться з анотації, порядок — лексикографічне сортування Java-імен. Перевіряємо відсутність порожніх/дубльованих заголовків.
+
+## 7. Рефлексивний експортер
+ExportFields.of(type) отримує getDeclaredFields, відбирає нестатичні поля з @CsvColumn, сортує Comparator.comparing(Field::getName), перевіряє trySetAccessible. Field.get читає значення. CsvExporter<T> залежить від Class<T> і записів, не містить доменних if. Class<T> потрібний для заголовка навіть порожнього списку. Немає анотацій — власна помилка. Другий формат JsonExporter<T> реалізує той самий Exporter<T> і використовує ті ж метадані; JSON-рядки екрануються, числа й boolean записуються як значення. Обмеження: плоскі класи та їхні оголошені поля; вкладені/успадковані поля і кеш-порівняння не реалізовано.
+
+## 8. Формат CSV
+UTF-8, коми, LF між записами, без BOM при записі. Подвійні лапки подвоюються, текст з комою/лапкою/CR/LF огортається лапками. Повний приклад data/medicine-records.csv:
+```csv
+придатність,форма,назва,рецепт,ціна
+2027-10-13,Таблетки,Парацетамол,false,45.5
+2027-06-15,Капсули,Ібупрофен,false,85.0
+2027-03-17,Капсули,Амоксицилін,true,120.0
+2027-08-24,Таблетки,Цетрин,false,75.5
+2027-01-16,Таблетки,Азитроміцин,true,150.0
+2028-01-21,Таблетки,Но-шпа,false,95.0
+2027-02-01,Сироп,"Вітамін, ""С""
+дитячий",false,79.5
+```
+Старий input.csv з крапкою з комою залишається незмінним. Новий CSV має інший контракт та читається окремо.
+
+## 9. Імпорт і round-trip
+Files.readString(path, UTF_8) читає весь документ. CsvParser використовує стани START, TEXT, QUOTED, AFTER_QUOTE, відрізняє перенесення всередині лапок від межі запису, підтримує LF, CRLF і CR. Не використовує split(","). MedicineCsv перевіряє заголовок, MedicineRecord.fromCsv перевіряє 5 полів, LocalDate, double, strict true/false та інваріанти. Порожній фізичний файл і файл лише із заголовком — порожнє сховище. main порівнює original.equals(restored.all()), за нерівності кидає DataStorageException. Пошук за ключем name+form повертає всі збіги.
+
+Контрольний локальний запуск Java 21: звичайний CSV — 6 об'єктів, 7 логічних та 7 фізичних рядків, 6 відновлених, Round-trip: true. Спеціальний CSV — 7 об'єктів, 8 логічних записів із заголовком, 9 фізичних рядків, 7 відновлених, Round-trip: true. Початковий і відновлений CSV з LF збіглися побайтно. Повна рівність також перевіряється за всіма полями, порядком і дублікатами.
+
+## 10. Помилки
+| Умова | Реакція | Причина |
+|---|---|---|
+| Порожня назва або форма, від'ємна/NaN/∞ ціна | IllegalArgumentException в моделі; DataStorageException при імпорті | IllegalArgumentException |
+| Невірна кількість полів | DataStorageException | структурне повідомлення, контекст запису при читанні |
+| Невірне число | DataStorageException | NumberFormatException |
+| Некоректна дата | DataStorageException | DateTimeParseException |
+| Некоректний рецепт | DataStorageException | IllegalArgumentException |
+| Незакриті лапки | DataStorageException | IllegalArgumentException |
+| Недоступний/відсутній файл | DataStorageException | IOException або SecurityException |
+| Немає анотованих полів | DataStorageException | пояснення відсутності метаданих |
+| Заборонено рефлексивний доступ | DataStorageException | IllegalAccessException/SecurityException |
+Метод read додає до винятку номер логічного CSV-запису і зберігає ланцюг cause. Для варіанта 11 поле prescription є boolean, не enum; невірне значення перевіряється строгим парсингом. Помилки не маскуються порожнім списком.
+
+## 11. Тестування
+42 попередні тести залишено. CsvStorageTest додає 18 тестів: типізоване сховище, незалежний знімок, Predicate супертипу, runtime-анотація, інший клас, заголовок, повна рівність і дублікати, UTF-8/кома/лапки/multiline, CRLF, синтаксичні помилки, порожній файл, невірний заголовок/кількість полів, числа, дати, boolean, cause файлових помилок, перезапис, перетворення відносної дати, JSON і реальні CSV-fixtures. Очікується 60 JUnit-тестів. Локальний стенд Java 21 виконав 18 нових і 15 попередніх тестових методів (33 перевірки з мінімальним assertion-harness; не офіційний Maven/JUnit). Фактичний результат Maven фіксується скриптом після запуску.
+
+## 12. Інфраструктура
+`mvnw.cmd clean verify` (Unix: `./mvnw clean verify`) запускає test, package, PMD і SpotBugs. Версію POM змінено на 5.0.0, попередній точковий SpotBugs-фільтр збережено без нових виключень. Виконуваний target/apteka-5.0.0.jar. CLI: `java -jar target/apteka-5.0.0.jar --export out/medicines.csv --json out/medicines.json`; імпорт: `--import-records data/medicine-records.csv --export out/roundtrip.csv`. CI на ubuntu-latest, windows-latest, macos-15-intel запускає verify, два round-trip, публікує JAR і CSV/JSON/лог. URL: https://github.com/kohana1232/kzp-labs-kopchekchi/actions. Тег версії після успішного PR: https://github.com/kohana1232/kzp-labs-kopchekchi/tags.
+
+## 13. GitHub Issues і Pull Request
+Гілка lab05 від main v4.0.0. Заплановано Issues: Repository, модель/анотація, універсальний експорт, CSV-парсер/імпорт, винятки, тести, документація, CI. Скрипт публікації доповнює таблицю фактичними номерами та створює PR з Closes #N і результатами перевірки.
+
+## 14. Порівняння стану
+Модель і потокові запити ЛР №1–4 залишаються незмінними; новий розділ додається лише після попереднього звіту. Скрипт зберігає контрольний вивід v4.0.0 і порівнює префікси для input, errors, duplicates, stream-boundaries. Порожній legacy input зберігає старе повідомлення і створює header-only новий CSV.
+
+## 15. Академічна доброчесність
+Інструмент: ChatGPT. Запит: продовжити варіант 11 на базі ЛР №4 і методичних вказівок ЛР №5. Ролі: менеджер — розподіл Issues; розробник — запропоновані generic-сховище, record, анотація, експортери й парсер; валідатор — тестування причин, CSV, round-trip; DevOps — Maven та CI; документатор — README, REPORT, приклади; рецензент — перевірка відсутності прив'язки до домену та поглинання винятків. Прийнято: окремий плоский record, date conversion від referenceDate, LF, строгий парсер, JSON. Відхилено: split(","), зміна старого формату, рівність тільки за ключем, приховування помилок. Внесок студента — методичка, попередній проєкт, запуск на власному середовищі, перевірка результатів та публікація. Код і пояснення потрібно самостійно розібрати перед захистом; фактичне виконання GitHub фіксується окремо.
+
+## 16. Відповіді на контрольні питання
+1. T дозволяє використовувати однакове сховище для різних типів із перевіркою компілятором.
+2. Параметризований клас перевіряє тип; raw type втрачає гарантії й породжує unchecked warnings.
+3. Predicate<? super T> дозволяє умову для T або його більш загального типу.
+4. Незмінний незалежний знімок не дає зовнішньому коду змінити внутрішній список.
+5. Checked exception треба оголосити або обробити; доречна для передбачуваних збоїв зберігання.
+6. Cause зберігає технічну першопричину для діагностики.
+7. Path переносно складає шлях, Files виконує операції без ручних роздільників.
+8. Явний UTF-8 усуває залежність від локалі, зберігає українські літери.
+9. RUNTIME залишає метадані під час виконання, FIELD обмежує застосування полями.
+10. Анотація тільки метадані; експорт виконує код, що їх читає.
+11. getDeclaredFields повертає власні поля класу, включно з приватними, getFields — публічні, у тому числі успадковані.
+12. trySetAccessible може повернути false при модульних обмеженнях; доступ треба перевірити.
+13. Детерміноване сортування Java-імен забезпечує однаковий заголовок і порядок значень.
+14. split(",") розділяє також коми всередині лапок, не розуміє multiline.
+15. Спеціальне поле огортається лапками, внутрішня лапка подвоюється.
+16. Class<T> дозволяє отримати заголовок, коли немає першого об'єкта.
+17. Експортер працює лише з метаданими, fromCsv відповідає за конкретні типи й валідацію.
+18. Модель, структура, значення полів, файл, рефлексія.
+19. Round-trip доводить, що після серіалізації й читання значення, порядок і дублікати не втрачаються.
+20. Порожній catch приховує помилку як нібито успішний результат і унеможливлює діагностику.
+
+## 17. Висновки
+Проєкт отримав параметризоване сховище та універсальний експорт у CSV/JSON із явним UTF-8. Зворотний імпорт відтворює всі значення і зберігає першопричини помилок. Старі звіти та потоки збережено. CSV із заголовком є узгодженим вхідним файлом для наступного програмного блоку.
+
+
+### Lab 5: actual GitHub issue references
+
+| Issue | Change and validation |
+|---|---|
+| [#30](https://github.com/kohana1232/kzp-labs-kopchekchi/issues/30) | Repository<T>, add, all, Predicate search, immutable snapshots; preserve legacy input. |
+| [#31](https://github.com/kohana1232/kzp-labs-kopchekchi/issues/31) | LocalDate medicine record, full equality, @CsvColumn runtime field metadata and validated conversion. |
+| [#32](https://github.com/kohana1232/kzp-labs-kopchekchi/issues/32) | Generic Exporter<T>, deterministic headers, quoted CSV, reflection and second JSON format. |
+| [#33](https://github.com/kohana1232/kzp-labs-kopchekchi/issues/33) | UTF-8 document parser with LF/CRLF/multiline, strict import and complete round-trip. |
+| [#34](https://github.com/kohana1232/kzp-labs-kopchekchi/issues/34) | Checked DataStorageException; preserve number/date/boolean/format/reflection/IO context and cause. |
+| [#35](https://github.com/kohana1232/kzp-labs-kopchekchi/issues/35) | 18 JUnit tests, all 42 legacy tests, special CSV fixtures, four legacy report prefixes. |
+| [#36](https://github.com/kohana1232/kzp-labs-kopchekchi/issues/36) | README, REPORT, Javadoc, real example, error table, control questions and AI disclosure. |
+| [#37](https://github.com/kohana1232/kzp-labs-kopchekchi/issues/37) | Version 5.0.0, verify on three OS, executable JAR plus CSV and JSON artifacts. |
+
+Local verification: Maven verify: BUILD SUCCESS; 60 tests, 0 failures, 0 errors, 0 skipped; four legacy report prefixes preserved; special CSV round-trip true (7 objects, 8 logical rows, 9 physical rows), header-only CSV, JSON 7 records; JAR, PMD, SpotBugs passed.
+
+PR: https://github.com/kohana1232/kzp-labs-kopchekchi/pulls?q=is%3Apr+head%3Alab05

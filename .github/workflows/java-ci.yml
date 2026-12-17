@@ -7,6 +7,7 @@ on:
       - lab02-infrastructure
       - lab03
       - lab04
+      - lab05
     tags:
       - 'v*'
   pull_request:
@@ -18,7 +19,6 @@ jobs:
   build:
     name: Build and Test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-
     strategy:
       fail-fast: false
       matrix:
@@ -30,18 +30,15 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-
       - name: Set up Java 21
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '21'
           cache: maven
-
       - name: Make Maven Wrapper executable
         if: runner.os != 'Windows'
         run: chmod +x mvnw
-
       - name: Run Maven verification
         shell: bash
         run: |
@@ -50,11 +47,30 @@ jobs:
           else
             ./mvnw --batch-mode clean verify
           fi
-
+      - name: Run JAR and verify CSV round-trip
+        shell: bash
+        run: |
+          set -euo pipefail
+          java -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 -jar target/apteka-5.0.0.jar --output target/lab05-report.txt --export target/medicines.csv --json target/medicines.json | tee target/roundtrip.log
+          grep -F 'Round-trip: true' target/roundtrip.log
+          java -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 -jar target/apteka-5.0.0.jar --import-records data/medicine-records.csv --export target/roundtrip.csv | tee -a target/roundtrip.log
+          test "$(grep -c 'Round-trip: true' target/roundtrip.log)" -eq 2
+          test -s target/medicines.csv
+          test -s target/roundtrip.csv
       - name: Upload JAR artifact
         uses: actions/upload-artifact@v4
         with:
           name: apteka-${{ matrix.os }}
           path: target/apteka-*.jar
           if-no-files-found: error
-
+      - name: Upload CSV and round-trip evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: csv-${{ matrix.os }}
+          path: |
+            target/medicines.csv
+            target/roundtrip.csv
+            target/medicines.json
+            target/lab05-report.txt
+            target/roundtrip.log
+          if-no-files-found: error
