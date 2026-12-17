@@ -1,0 +1,6 @@
+name,form,price,days_left,prescription
+Альфа,Таблетки,0,0,false
+Бета,Капсули,10,29,true
+Гамма,Сироп,20,30,false
+Дельта,Таблетки,30,31,true
+Альфа,Таблетки,0,0,false
