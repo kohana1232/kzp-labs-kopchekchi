@@ -859,3 +859,146 @@ Files.readString(path, UTF_8) читає весь документ. CsvParser в
 Local verification: Maven verify: BUILD SUCCESS; 60 tests, 0 failures, 0 errors, 0 skipped; four legacy report prefixes preserved; special CSV round-trip true (7 objects, 8 logical rows, 9 physical rows), header-only CSV, JSON 7 records; JAR, PMD, SpotBugs passed.
 
 PR: https://github.com/kohana1232/kzp-labs-kopchekchi/pulls?q=is%3Apr+head%3Alab05
+
+# Лабораторна робота №6. Основи Python та обробка CSV
+
+## 1. Тема, мета та виконавець
+Копчекчі Микита, КІ-204, варіант 11 «Аптека». Мета — застосувати Python для типізованої обробки CSV, колекцій, функцій, модулів, винятків, тестування та пакетування.
+
+## 2. Постановка задачі
+Відбір `days_left <= 30` (включно), словник кількості за `form`, множина форм, найближчий термін придатності та середня ціна. Поріг 30 днів; для адаптації даних ЛР №5 використано фіксовану дату 2026-12-17. Повторні записи не видаляються при підрахунку, множина видаляє повтори форм. Попередній Java-код збережено.
+
+## 3. Схема CSV та вхідні дані
+| Поле | Тип після перетворення | Правило |
+|---|---|---|
+| name | str | непорожнє, обрізання пробілів |
+| form | str | непорожнє, обрізання пробілів |
+| price | float | скінченне, >= 0 |
+| days_left | int | >= 0 |
+| prescription | bool | true/false без урахування регістру |
+
+Приклад `python/data/input.csv` (сім записів, один із комою, лапками та переносом у назві; повтори форм і граничний запис 30 днів):
+
+```csv
+name,form,price,days_left,prescription
+Парацетамол,Таблетки,45.5,300,false
+Ібупрофен,Капсули,85.0,180,false
+Амоксицилін,Капсули,120.0,90,true
+Цетрин,Таблетки,75.5,250,false
+Азитроміцин,Таблетки,150.0,30,true
+Но-шпа,Таблетки,95.0,400,false
+"Вітамін, ""С""
+дитячий",Сироп,79.5,46,false
+```
+
+## 4. Структура пакета
+`python/pyproject.toml` — метадані, Python >=3.11, dev-залежності, setuptools, pytest і Ruff. `src/kzp_lab06/models.py` — типи Medicine та Summary; `loader.py` — парсинг; `analysis.py` — чисті функції; `reporting.py` — стабільний текст і запис; `errors.py` — DataError; `cli.py` — аргументи та коди завершення. `tests/` — поведінкові тести, `data/` — фікстури, `reports/` — очікуваний звіт; `tools/` — перевірка wheel та бенчмарк.
+
+## 5. Завантаження й перетворення
+`Path.open("r", encoding="utf-8", newline="")` з `csv.DictReader(strict=True)`; заголовок перевіряється на відсутні, зайві та повторені стовпці. Порожній файл та лише заголовок дають нуль записів. Для багаторядкового поля номер — фізичний рядок завершення запису. Зберігається порядок та дублікати. `raise DataError(...) from error` зберігає причину.
+
+## 6. Колекції та функції
+`filter_expiring` — list comprehension; `unique_forms` — set comprehension; `count_by_form` — dict comprehension та підрахунок; `make_summary` — мінімум, середнє й сума цін відібраних. `summarize_metrics(records, "price", "days_left", maximum_days=30, price="total")` демонструє *args, **kwargs і типовий параметр; невідомі метрики та конфліктні назви — ValueError. Порожня вибірка має нульову суму; порожній вхід — undefined мінімум і середнє, текст «немає даних». Поріг 0 включає нуль днів.
+
+## 7. Формування звіту
+Сортування форм, формат цін до двох десяткових знаків; `with path.open("w", encoding="utf-8", newline="\n")`. Вхід не перезаписується. Повний очікуваний результат:
+```text
+=== АПТЕКА: ОБРОБКА ДАНИХ PYTHON (ЛР №6) ===
+Кількість записів: 7
+Придатність до 30 днів включно: 1
+Унікальні форми: Капсули, Сироп, Таблетки
+Кількість за формою:
+  Капсули: 2
+  Сироп: 1
+  Таблетки: 4
+Найближчий термін: 30 дн.
+Середня ціна: 92.93 грн
+Сума цін відібраних: 150.00 грн
+```
+
+## 8. Обробка помилок
+| Сценарій | Реакція |
+|---|---|
+| Відсутній/зайвий/повторений стовпець | DataError, рядок 1 |
+| Порожнє/відсутнє значення | DataError, рядок і поле |
+| Нечислова, від'ємна або нескінченна ціна | DataError, price |
+| Неціле або від'ємне days_left | DataError, days_left |
+| Неправильне prescription | DataError, prescription |
+| Пошкоджені лапки | DataError з csv.Error |
+| Файл не існує або не UTF-8 | DataError з OSError/UnicodeError |
+| Однакові шляхи введення та виведення | DataError, вхід не змінюється |
+
+## 9. CLI і відтворення
+З каталогу `python/`: `python -m venv .venv`; після активації `python -m pip install -e ".[dev]"`. Запуск: `python -m kzp_lab06.cli data/input.csv reports/summary.txt` або `kzp-lab06 data/input.csv reports/summary.txt`. Успіх 0, помилкові дані 1 (stderr, без хибного звіту), помилки синтаксису аргументів 2. `--stream` — потоковий алгоритм; `--maximum-days 0` — можливість порожнього відбору.
+
+## 10. Тестування
+25 тестів у `tests/test_lab06.py`, сумісних із pytest. Покрито коректний, порожній, одиничний вхід, дублікати, граничні й нульові значення, CSV з комами/лапками/переносами, помилкові числа й поля, cause, код CLI, збереження UTF-8 LF, еквівалентність алгоритмів, відбір і довільні аргументи. Попередня незалежна перевірка Python 3.12/Linux через unittest: 25/25 успішно. Команда курсу: `python -m pytest -q`.
+
+## 11. Статичний аналіз та форматування
+`python -m ruff check .` та `python -m ruff format --check .`. Локальний скрипт форматує лише новий Python-пакет перед повторною перевіркою. Жодних виключень для приховування діагностик не додано. Фактичний результат команд студента наведено нижче.
+
+## 12. Wheel і чисте середовище
+`python -m build`, `python tools/verify_wheel.py` — створення .venv-wheel, встановлення конкретного wheel без dev-залежностей, перевірка наявності пакета версії 6.0.0 та відсутності pytest, обидві точки входу (0), помилковий CSV (1), точний збіг UTF-8 LF звіту. Попередньо wheel успішно зібрано через pip wheel --no-deps --no-build-isolation, встановлено в окреме середовище й перевірено; команда build перевіряється скриптом на ПК та CI.
+
+## 13. CI, GitHub і версіонування
+Окремий workflow [Python CI](https://github.com/kohana1232/kzp-labs-kopchekchi/actions/workflows/python-ci.yml): Windows, Ubuntu, macOS, Python 3.12; pytest, Ruff, build, встановлення wheel, звіти та артефакт wheel. Гілка lab06, Issues, Pull Request із Closes #N, тег v6.0.0 після злиття. Посилання веде до фактичних результатів CI; перед злиттям усі перевірки мають бути зеленими.
+
+## 14. Завдання із зірочкою
+`iter_records` — генератор, `itertools.islice` — пакети максимум 256 записів. Потоковий алгоритм зберігає лічильники, суми, мінімум і категорії, а не весь CSV (пам'ять залежить від кількості різних форм і розміру пакета). Бенчмарк `python tools/benchmark.py --rows 30000` генерує 30 000 записів та перевіряє повну рівність підсумків. Попередній замір Python 3.12.16/Linux: список 0,722 с / 10,966 МіБ; потік 0,494 с / 0,250 МіБ; підсумки рівні. Це один замір tracemalloc (Python-алокації, не загальна RSS); результати кожного запуску можуть відрізнятися.
+
+## 15. Використання ШІ та перевірка
+Використано ChatGPT для планування Issues, реалізації модулів, формування тестів, QA, інфраструктури та документації. Запит: виконати ЛР №6 за методичкою для попереднього варіанта «Аптека» зі збереженням Java-проєкту. Прийнято окремий пакет, csv.DictReader, ізольований wheel, потоковий алгоритм; відхилено наївний split(",") і замовчування помилок. ШІ підготував код і попередні перевірки; власний внесок студента потрібно доповнити після самостійного запуску, ознайомлення з кодом та аналізу результатів. Формальне зовнішнє рецензування не заявляється.
+
+## 16. Контрольні питання та висновок
+1. pyproject.toml визначає метадані, залежності, збірку й конфігурацію інструментів.
+2. venv ізолює залежності від системи та інших проєктів.
+3. newline="" дає CSV-модулю самостійно обробляти переноси, зокрема в лапках.
+4. DictReader повертає словники текстових значень; відсутні значення можуть бути None.
+5. split(",") не враховує коми, лапки й переноси всередині екранованих полів.
+6. list зберігає порядок і повтори, dict відображає ключі на значення, set зберігає унікальні елементи.
+7. Comprehension зручний для простого перетворення/відбору; складні умови й побічні дії краще записувати циклом.
+8. *args — кортеж додаткових позиційних аргументів, **kwargs — словник іменованих.
+9. Змінний default створюється один раз і може випадково накопичувати стан між викликами.
+10. raise ... from error встановлює __cause__ та пояснює походження помилки.
+11. Розділення забезпечує незалежне тестування, повторне використання та підтримку.
+12. with закриває файл навіть у разі винятку.
+13. Детермінізм забезпечує відтворювані результати та точні порівняння.
+14. Перевіряють файл без рядків, лише заголовок, нуль записів, відсутні min/avg та нульові суми.
+15. Тест поведінки перевіряє контракт, не внутрішні змінні.
+16. pytest знаходить test_*.py та *_test.py, test_* функції й unittest.TestCase.
+17. Ruff check — статичний аналіз, Ruff format --check — відповідність форматуванню.
+18. 0 — успіх; 1 — очікувана помилка даних; 2 — аргументи CLI.
+19. Тести перевіряють логіку, аналізатор — якість, пакетування — можливість встановлення.
+20. REPORT містить схему, CSV, правила, приклад звіту, помилки, CLI, тести, CI, wheel, Git та використання ШІ.
+
+Висновок: реалізовано модульний Python-пакет для варіанта 11, який читає й перевіряє CSV, обчислює потрібні показники, формує стабільний звіт та має звичайний і потоковий режими.
+
+
+### Lab 6: actual GitHub issue references
+
+| Issue | Change and validation |
+|---|---|
+| [#39](https://github.com/kohana1232/kzp-labs-kopchekchi/issues/39) | DictReader, normalized typed fields, strict validation and DataError with context and cause. |
+| [#40](https://github.com/kohana1232/kzp-labs-kopchekchi/issues/40) | Expiry filter, list/dict/set comprehensions, count by form, minimum, average, defaults and variadic parameters. |
+| [#41](https://github.com/kohana1232/kzp-labs-kopchekchi/issues/41) | Sorted forms, fixed precision, Path.open with UTF-8 LF and expected output. |
+| [#42](https://github.com/kohana1232/kzp-labs-kopchekchi/issues/42) | Module and console entrypoints; explicit exit codes and input safety. |
+| [#43](https://github.com/kohana1232/kzp-labs-kopchekchi/issues/43) | 25 behavioral tests, boundary/empty/duplicate/invalid fixtures and CLI checks. |
+| [#44](https://github.com/kohana1232/kzp-labs-kopchekchi/issues/44) | Generator and itertools batches; equivalent report plus tracemalloc benchmark. |
+| [#45](https://github.com/kohana1232/kzp-labs-kopchekchi/issues/45) | README, REPORT, docstrings, CSV example, control questions and AI disclosure. |
+| [#46](https://github.com/kohana1232/kzp-labs-kopchekchi/issues/46) | Python 3.11+, venv, Ruff, wheel clean install and three-OS Actions artifact. |
+
+Local verification: Python 3.12.16 on Windows; pytest: 25 passed; Ruff check and format passed; build and clean wheel install passed; both CLI entrypoints returned 0; malformed CSV returned 1; exact UTF-8 LF reports; streaming equality passed.
+
+Benchmark:
+
+```text
+Python 3.12.16 Windows, rows=30000
+list: 0.485 s; traced peak 10.967 MiB
+stream: 0.474 s; traced peak 0.254 MiB
+Summary equality: true
+tracemalloc measures Python allocations, not total process RSS; one controlled run.
+```
+
+PR: https://github.com/kohana1232/kzp-labs-kopchekchi/pulls?q=is%3Apr+head%3Alab06
+CI: https://github.com/kohana1232/kzp-labs-kopchekchi/actions/workflows/python-ci.yml
+Tag after merge: https://github.com/kohana1232/kzp-labs-kopchekchi/tree/v6.0.0
