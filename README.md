@@ -261,3 +261,21 @@ java -jar target/apteka-4.0.0.jar
 На стандартному наборі: 6 записів, середня ціна 95.17 грн, мінімум 30 днів, 2 рецептурних, середня оцінка доступності 62.05, 6 унікальних. Новий розділ: Азитроміцин (30 днів), Капсули=2, Таблетки=4, сума 571.00 грн, мінімум 45.50 грн, максимум 150.00 грн. Top-5: Азитроміцин, Амоксицилін, Ібупрофен, Цетрин, Парацетамол. Порожній CSV зберігає старе повідомлення; запити для порожнього списку повертають порожні колекції/Optional та статистику count=0.
 
 Докладні пояснення: [REPORT.md](REPORT.md).
+
+
+## Лабораторна №5 — Параметризоване сховище, винятки й CSV-експорт
+
+Варіант 11 «Аптека», Java 21. Версія 5.0.0. Збережено старий CSV із роздільником `;` і звіт ЛР №1–4; новий CSV з комами є вихідним форматом для наступного блоку. `Repository<Medicine>` замінює список при завантаженні, `Repository<MedicineRecord>` зберігає плоскі записи для експорту. `MedicineRecord` (record) порівнює **всі** поля; ключ демонстрації — name + form. Дата expiresOn = 2026-12-17 + daysToExpire.
+
+### Запуск
+```powershell
+.\mvnw.cmd clean verify
+java -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 -jar target/apteka-5.0.0.jar
+java -jar target/apteka-5.0.0.jar --input data/duplicates.csv --output out/duplicates.txt --export out/duplicates.csv
+java -jar target/apteka-5.0.0.jar --import-records data/medicine-records.csv --export out/roundtrip.csv --json out/medicines.json
+```
+У Linux/macOS: `./mvnw clean verify`. Прапорці `--input`, `--output` і `--help` збережено. Нові: `--export` (за замовчуванням out/medicines.csv), `--import-records` (окремий імпорт/round-trip нового CSV), `--json` (другий формат через Exporter<T>).
+
+Заголовок за алфавітом Java-імен полів: `придатність,форма,назва,рецепт,ціна`. UTF-8 без BOM; LF між записами на всіх ОС; імпорт приймає LF і CRLF, зберігає перенесення всередині лапок. Експортер працює з будь-яким плоским анотованим класом. Файли `data/medicine-records.csv` (7 записів, включно з комою, лапками і multiline), `data/medicine-records-empty.csv`, `data/medicine-records-invalid.csv` демонструють коректний, порожній і пошкоджений випадки. Неправильні значення й файлові помилки зберігають cause.
+
+Окремий клас CsvStorageTest додає 18 тестів; загалом очікується 60 JUnit-тестів (42 попередні + 18). CI: Ubuntu, Windows, macOS; verify, запуск JAR, перевірка двох round-trip і публікація JAR та CSV/JSON-доказів.

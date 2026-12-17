@@ -7,7 +7,7 @@
 
     <groupId>ua.lpnu.kzp</groupId>
     <artifactId>apteka</artifactId>
-    <version>4.0.0</version>
+    <version>5.0.0</version>
 
     <properties>
         <maven.compiler.release>21</maven.compiler.release>
