@@ -312,3 +312,28 @@ py -3 -m venv .venv
 - [Python CI](https://github.com/kohana1232/kzp-labs-kopchekchi/actions/workflows/python-ci.yml): Ubuntu, Windows, macOS, тести, Ruff, wheel, артефакти.
 
 Докладний опис, тести, результати й контрольні питання: [REPORT.md](REPORT.md).
+
+## Лабораторна робота №7 — об'єктно-орієнтована обробка даних у Python
+
+Варіант 11 «Аптека». Версія 7.0.0. У тому самому каталозі `python/` додано пакет `kzp_lab07`; попередній `kzp_lab06` і 25 тестів залишено для регресійної перевірки. Зовнішній формат звіту та CSV незмінні.
+
+```powershell
+cd python
+python -m venv .venv-lab07
+.\.venv-lab07\Scripts\python.exe -m pip install -e ".[dev]"
+.\.venv-lab07\Scripts\python.exe -m kzp_lab07.cli data/input.csv reports/summary.txt --scores
+.\.venv-lab07\Scripts\python.exe -m pytest -q
+.\.venv-lab07\Scripts\python.exe -m ruff check .
+.\.venv-lab07\Scripts\python.exe -m ruff format --check .
+.\.venv-lab07\Scripts\python.exe -m build --wheel
+.\.venv-lab07\Scripts\python.exe tools/verify_wheel07.py
+.\.venv-lab07\Scripts\python.exe tools/benchmark_objects.py --rows 30000
+```
+
+Для Linux/macOS використовується `.venv-lab07/bin/python`. Доступні обидві точки входу `kzp-lab06` і `kzp-lab07`. Новий CLI підтримує `--stream`, `--maximum-days` і `--scores` (додатковий показник лише в консолі, а не в старому файловому звіті). Формула навчальної оцінки доступності залежить від підтипу, ціни й терміну: множник min(days_left, 30)/30, базові оцінки 100−0.2×price і 50−0.25×price з обмеженням знизу 0. 
+- `models.py`: Medicine, FreeMedicine, PrescriptionMedicine, MedicineLike Protocol, ReportSummary frozen dataclass.
+- `loader.py`: фабрика CSV → об'єкт із контекстними помилками; `analysis.py` працює через протокол.
+- `reporting.py`: незмінний текст і власний контекстний менеджер ReportFile.
+- `tests/test_lab07.py`: 25 нових тестів, усього 50 з ЛР №6.
+- `data/object-cases.csv`: обидва підтипи, дублікат, нульові й граничні значення, екранований текст.
+- [Python CI](https://github.com/kohana1232/kzp-labs-kopchekchi/actions/workflows/python-ci.yml) — три ОС, wheel та результати перевірок. Деталі в [REPORT.md](REPORT.md).
