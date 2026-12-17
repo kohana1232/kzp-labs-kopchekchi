@@ -7,7 +7,7 @@
 
     <groupId>ua.lpnu.kzp</groupId>
     <artifactId>apteka</artifactId>
-    <version>3.0.0</version>
+    <version>4.0.0</version>
 
     <properties>
         <maven.compiler.release>21</maven.compiler.release>
@@ -82,6 +82,19 @@
                             </transformers>
                             <createDependencyReducedPom>false</createDependencyReducedPom>
                         </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <!-- SpotBugs: bytecode defect analysis -->
+            <plugin>
+                <groupId>com.github.spotbugs</groupId>
+                <artifactId>spotbugs-maven-plugin</artifactId>
+                <version>4.9.7.0</version><configuration><excludeFilterFile>config/spotbugs-exclude.xml</excludeFilterFile></configuration>
+                <executions>
+                    <execution>
+                        <id>check-spotbugs</id>
+                        <phase>verify</phase>
+                        <goals><goal>check</goal></goals>
                     </execution>
                 </executions>
             </plugin>

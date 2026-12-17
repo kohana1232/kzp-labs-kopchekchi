@@ -1,0 +1,10 @@
+<FindBugsFilter>
+    <Match>
+        <Class name="src.Medicine"/>
+        <Bug pattern="CT_CONSTRUCTOR_THROW"/>
+    </Match>
+    <Match>
+        <Class name="src.MedicineTest"/>
+        <Bug pattern="DCN_NULLPOINTER_EXCEPTION,FE_FLOATING_POINT_EQUALITY"/>
+    </Match>
+</FindBugsFilter>

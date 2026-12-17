@@ -1,4 +1,4 @@
-﻿name: Java CI
+name: Java CI
 
 on:
   push:
@@ -6,6 +6,7 @@ on:
       - main
       - lab02-infrastructure
       - lab03
+      - lab04
     tags:
       - 'v*'
   pull_request:
