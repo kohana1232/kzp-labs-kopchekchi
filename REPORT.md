@@ -1002,3 +1002,130 @@ tracemalloc measures Python allocations, not total process RSS; one controlled r
 PR: https://github.com/kohana1232/kzp-labs-kopchekchi/pulls?q=is%3Apr+head%3Alab06
 CI: https://github.com/kohana1232/kzp-labs-kopchekchi/actions/workflows/python-ci.yml
 Tag after merge: https://github.com/kohana1232/kzp-labs-kopchekchi/tree/v6.0.0
+
+# Лабораторна робота №7 — об'єктно-орієнтована обробка даних у Python
+
+## 1. Тема, номер, варіант
+Копчекчі Микита, варіант 11 «Аптека». Python >=3.11; версія пакета 7.0.0, попередня 6.0.0. Мета — перенести дані й поведінку в інкапсульовані об'єкти, не змінюючи контракт CSV та звіту. ОС/версія фактичного локального запуску наведені в кінці.
+
+## 2. Стан до і після
+| До (ЛР №6) | Після (ЛР №7) |
+|---|---|
+| dict / TypedDict, доступ record["price"] | Medicine, доступ record.price |
+| Перевірки лише в loader | Перевірки в моделі та loader на межі CSV |
+| Зовнішні функції | Метод availability_score та структурний Protocol |
+| Змінний словник підсумку | ReportSummary — frozen dataclass, tuple, frozenset |
+| Функціональний звіт | Той самий UTF-8 звіт з об'єктів |
+
+Пакет kzp_lab06 та всі його 25 тестів збережено. Новий пакет kzp_lab07 використовує власні об'єктні модулі, а старий є незалежним еталоном регресії.
+
+## 3. Модель
+`Medicine(ABC)`: name, form — непорожні текстові read-only властивості; price — скінченне невід'ємне число; days_left — невід'ємне ціле число (при 0 термін вичерпано). Setter перевіряє значення до запису в _price або _days_left. prescription — read-only властивість підтипу. __str__ — короткий текст; __repr__ — клас і параметри; __eq__ — усі п'ять полів, NotImplemented для несумісного типу, hash відсутній через змінність. Сортування за key: days_left, спадна оцінка, name, form. __slots__ зменшує витрати на екземпляр.
+
+## 4. Dataclass
+`ReportSummary(frozen=True, slots=True)`: count, expiring_count, counts_by_form (tuple пар), forms (frozenset), nearest_expiry, average_price, selected_price_total, maximum_days, selected_score_total. Незмінні вкладені колекції; average_selected_score є обчислюваною властивістю, None для порожнього відбору. Тест присвоєння полю дає FrozenInstanceError; рівність підсумків значеннєва.
+
+## 5. Підтипи, протокол та додаткове завдання
+FreeMedicine: max(0, 100−0.20·price) × min(days_left,30)/30. PrescriptionMedicine: max(0, 50−0.25·price) × min(days_left,30)/30. Формули шкали ціни адаптовано з Java ЛР №3; множник терміну додано за вимогою ЛР №7. При ціні 100 і 30 днях оцінки 80 та 25; при 0 днях — 0. Це умовний навчальний показник, не медична рекомендація. super() ініціалізує базову сутність. MedicineLike Protocol включає name, form, price, days_left, prescription та availability_score(). Аналіз не перевіряє конкретний підтип; навіть незалежний клас із цим контрактом підтримується тестом. near_expiry та rank_expiring відбирають і впорядковують за key; make_summary обчислює старі показники і суму балів відібраних за один прохід.
+
+ReportFile — власний контекстний менеджер __enter__/__exit__, який відкриває Path із UTF-8 LF, закриває handle й не поглинає виняток (return False). Тест підтверджує closed після звичайного виходу та контрольованого RuntimeError. Додатково виконано порівняння пам'яті словників та об'єктів.
+
+## 6. Модулі
+`src/kzp_lab07/models.py` — класи, інваріанти, протокол і dataclass; loader.py — DictReader UTF-8 newline="", перетворення полів та вибір фабрики підтипу за prescription; errors.py — DataError і FieldValueError; analysis.py — обчислення через протокол; reporting.py — історичний текст та файловий контекстний менеджер; cli.py — параметри й код завершення. Код CLI не виконується при імпорті. data/input.csv не змінено; object-cases.csv має 6 записів обох підтипів та дублікат:
+
+```csv
+name,form,price,days_left,prescription
+А,Таблетки,10,0,false
+А,Таблетки,10,0,false
+А,Таблетки,10,0,true
+Б,Капсули,100,30,true
+В,Таблетки,50,31,false
+"Назва, ""лапки""",Сироп,0,15,false
+```
+
+## 7. Тестування
+25 нових test_* із unittest.TestCase, які знаходить pytest, плюс 25 попередніх. Коректні та помилкові setter-и, нуль, межі 29/30/31, frozen dataclass, спеціальні методи, різні підтипи, duck typing незалежного класу, loader/помилка з причиною, порожній вхід, повтори, контекстний менеджер, порядок, CLI, stream, захист входу. 12 порівнянь старого й нового тексту (4 CSV × 3 пороги: 0, 30, 400). Попередня незалежна перевірка unittest: 50/50 успішно. Фактичний pytest/Ruff/CI наведено нижче після їх виконання.
+
+## 8. Порівняння звітів
+Для data/input.csv словниковий і об'єктний звіти ідентичні байт у байт, включаючи заголовок ЛР №6, UTF-8 та LF. Повний старий і новий текст (однаковий):
+```text
+=== АПТЕКА: ОБРОБКА ДАНИХ PYTHON (ЛР №6) ===
+Кількість записів: 7
+Придатність до 30 днів включно: 1
+Унікальні форми: Капсули, Сироп, Таблетки
+Кількість за формою:
+  Капсули: 2
+  Сироп: 1
+  Таблетки: 4
+Найближчий термін: 30 дн.
+Середня ціна: 92.93 грн
+Сума цін відібраних: 150.00 грн
+```
+Новий окремий консольний показник при --scores: середня оцінка доступності відібраних 12.50 (один Азитроміцин, 30 днів, рецептурний, 150 грн). Файловий звіт не доповнюється, тож збережено контракт. Порожній вхід: 0 записів, порожні форми, відсутні min/avg, суми 0.0. Повторні записи рахуються як окремі.
+
+## 9. Інфраструктура
+Python 3.11+, `python -m venv .venv-lab07`; після активації `python -m pip install -e ".[dev]"`, `python -m pytest -q`, `python -m ruff check .`, `python -m ruff format --check .`, `python -m build --wheel`. CLI: `python -m kzp_lab07.cli data/input.csv reports/summary.txt --scores` або встановлений `kzp-lab07`. Успіх 0; очікувана помилка даних 1 (рядок/поле/cause), синтаксис аргументів 2. tools/verify_wheel07.py встановлює тільки wheel без dev у .venv-wheel07 і запускає обидва модулі та новий console script, перевіряє рівність і відмову помилковому CSV. tools/benchmark_objects.py --rows 30000 вимірює завантаження словникових та об'єктних записів окремо через tracemalloc, не RSS, і порівнює повні звіти. Матриця [Python CI](https://github.com/kohana1232/kzp-labs-kopchekchi/actions/workflows/python-ci.yml) — Windows, Ubuntu, macOS; pytest, Ruff, wheel, артефакти. Попередні Java-файли незмінні.
+
+## 10. GitHub
+Гілка lab07, версія 7.0.0; Issues, коміти з номерами, PR із Closes #N, тег v7.0.0 після зеленого CI та злиття. Таблиця фактичних номерів і локальні результати додаються скриптом публікації нижче.
+
+## 11. Академічна доброчесність
+Використано ChatGPT для декомпозиції завдання за методичкою, проєктної реалізації, тестів, автоматизації та документації. Запит: продовжити «Аптеку» ЛР №6 об'єктною моделлю, зберегти звіт. Прийнято окремий пакет регресії, ABC, властивості, frozen dataclass, структурний протокол, контекстний менеджер; відхилено дублювання перевірок підтипу в analysis і зміну зовнішнього тексту. Власний внесок студента — виконання та контроль локальних перевірок, GitHub, аналіз результатів і пояснення коду перед захистом; незалежне зовнішнє рецензування не заявляється.
+
+## 12. Контрольні питання
+1. Клас визначає структуру й поведінку, екземпляр має конкретні значення.
+2. __init__ ініціалізує стан; self посилається на поточний об'єкт.
+3. @property надає контрольований доступ до поля як до атрибута.
+4. Запис у внутрішнє поле запобігає рекурсивному повторному виклику setter.
+5. @dataclass генерує __init__, __repr__, __eq__ та інші методи залежно від параметрів.
+6. frozen=True забороняє звичайне переприсвоєння полів підсумку; вкладені значення також зроблено незмінними.
+7. __str__ призначений читачу, __repr__ — для діагностики програмістом.
+8. __eq__ повертає NotImplemented для непідтримуваного типу.
+9. key кращий, коли є кілька критеріїв або порядок не властивий сутності постійно.
+10. super() викликає наступну реалізацію в MRO.
+11. MRO — порядок пошуку методів, важливий для передбачуваного наслідування.
+12. Качина типізація покладається на наявність потрібної поведінки, не назву класу.
+13. Protocol формалізує структурний контракт властивостей/методів для перевірки типів.
+14. Analysis працює з протоколом, тому нові підтипи не потребують розгалужень.
+15. CSV-словник перетворюється на об'єкт у loader (межа введення).
+16. Імпорт без запуску CLI дозволяє тестувати й повторно використовувати функції.
+17. Тести перевіряють інваріанти, setter, рівність, подання, різні формули, протокол і незмінність.
+18. pytest перевіряє поведінку, Ruff — стиль/помилки, wheel — встановлюваність пакета.
+19. Порожні дані, одиничний, дублікати, нуль, границя 30, невірні поля, пошкоджений CSV, невідомий тип.
+20. REPORT описує модель до/після, поля, інваріанти, формули, модулі, тести, еквівалентність, CI, wheel, Git та ШІ.
+
+## 13. Висновок
+Об'єктна модель із підтипами та спільним протоколом зберігає результати ЛР №6, розділяє відповідальність і перевіряє важливі інваріанти на межі моделі. Незмінний підсумок, контекстний менеджер і регресійні тести є основою наступного Python-етапу.
+
+### Попередні незалежні результати
+Python 3.12.16/Linux: unittest 50 із 50; wheel, зібраний pip wheel --no-deps --no-build-isolation, встановлено без dev-залежностей; обидва нові CLI та попередній CLI відтворили контрольний звіт, неправильний CSV повернув 1. Контрольований замір завантаження 30 000 рядків: словники 0,676 с / 10,959 МіБ traced peak; об'єкти 0,518 с / 7,526 МіБ traced peak; звіти ідентичні. Час і пам'ять залежать від середовища. Офіційні pytest, Ruff і python -m build --wheel виконуються скриптом на ПК та CI.
+
+
+### Lab 7: actual GitHub issue references
+
+| Issue | Change and validation |
+|---|---|
+| [#48](https://github.com/kohana1232/kzp-labs-kopchekchi/issues/48) | ABC, validated property setters, invariant fields, str/repr/equality and sorting key. |
+| [#49](https://github.com/kohana1232/kzp-labs-kopchekchi/issues/49) | Frozen dataclass, immutable inner collections and empty case. |
+| [#50](https://github.com/kohana1232/kzp-labs-kopchekchi/issues/50) | PrescriptionMedicine, FreeMedicine, expiry-based availability score and Protocol. |
+| [#51](https://github.com/kohana1232/kzp-labs-kopchekchi/issues/51) | Factory at CSV boundary, one-pass analysis and historical report compatibility. |
+| [#52](https://github.com/kohana1232/kzp-labs-kopchekchi/issues/52) | 25 new plus 25 previous tests; 12 byte-equality checks across CSV and thresholds. |
+| [#53](https://github.com/kohana1232/kzp-labs-kopchekchi/issues/53) | Custom ReportFile closes on error, dict/object load peak comparison. |
+| [#54](https://github.com/kohana1232/kzp-labs-kopchekchi/issues/54) | README, REPORT, answers, comparison and academic integrity. |
+| [#55](https://github.com/kohana1232/kzp-labs-kopchekchi/issues/55) | Version 7.0.0, Ruff, isolated wheel verification, Linux/Windows/macOS artifacts. |
+
+Local verification: Python 3.12.16 on Windows; baseline 25 passed; 50 pytest tests passed (25 legacy + 25 new); Ruff check and format passed; three saved reports byte-identical; 12 legacy comparisons; build and isolated wheel passed; CLI success 0 / malformed 1; custom context manager and memory benchmark passed.
+
+Benchmark:
+
+```text
+Python 3.12.16 Windows, rows=30000
+dict load: 0.452 s; traced peak 10.963 MiB
+object load: 0.415 s; traced peak 7.530 MiB
+Report equality: true
+One controlled load-only measurement; tracemalloc measures Python memory, not RSS.
+```
+
+PR: https://github.com/kohana1232/kzp-labs-kopchekchi/pulls?q=is%3Apr+head%3Alab07
+CI: https://github.com/kohana1232/kzp-labs-kopchekchi/actions/workflows/python-ci.yml
+Tag after merge: https://github.com/kohana1232/kzp-labs-kopchekchi/tree/v7.0.0

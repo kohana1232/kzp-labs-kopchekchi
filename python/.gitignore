@@ -11,3 +11,5 @@ reports/*.txt
 !reports/expected-summary.txt
 
 reports/*.xml
+
+.venv-*/

@@ -3,9 +3,9 @@ requires = ["setuptools>=69", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "kzp-lab06"
-version = "6.0.0"
-description = "KZP Lab 6: pharmacy CSV analysis, variant 11"
+name = "kzp-lab07"
+version = "7.0.0"
+description = "KZP Lab 7: object-oriented pharmacy analysis, variant 11"
 requires-python = ">=3.11"
 dependencies = []
 
@@ -14,6 +14,7 @@ dev = ["pytest==8.3.5", "ruff==0.11.13", "build==1.2.2.post1"]
 
 [project.scripts]
 kzp-lab06 = "kzp_lab06.cli:main"
+kzp-lab07 = "kzp_lab07.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
@@ -25,6 +26,7 @@ addopts = "-ra"
 [tool.ruff]
 target-version = "py311"
 line-length = 100
+extend-exclude = [".venv-*", ".venv", "dist", "build"]
 
 [tool.ruff.lint]
 select = ["E4", "E7", "E9", "F", "I"]

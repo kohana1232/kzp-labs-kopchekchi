@@ -1,0 +1,7 @@
+name,form,price,days_left,prescription
+А,Таблетки,10,0,false
+А,Таблетки,10,0,false
+А,Таблетки,10,0,true
+Б,Капсули,100,30,true
+В,Таблетки,50,31,false
+"Назва, ""лапки""",Сироп,0,15,false
