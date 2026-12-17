@@ -216,3 +216,48 @@ java -jar target/apteka-3.0.0.jar
 ```
 
 Перші п'ять рядків звіту не змінилися порівняно з ЛР №1–2.
+
+
+---
+
+## Лабораторна робота №4 — Потокова обробка даних
+
+**Варіант:** 11 — «Аптека». **Версія:** 4.0.0. Java 21, Maven Wrapper, JUnit 5, PMD, SpotBugs, Shade, GitHub Actions.
+
+CSV не змінено: `name;form;price;daysToExpire;prescription`. Відносні терміни задані для контрольної дати 2026-12-17. Поріг — 30 днів включно, N = 5.
+
+| Запит | Метод класу `MedicineQueries` |
+|---|---|
+| Препарати з терміном 0–30 днів | `expiringSoon`: filter → toList |
+| Назви всіх записів | `names`: map → toList |
+| Кількість записів за формою | `countByForm`: groupingBy → counting |
+| Статистика цін | `priceStatistics`: summarizingDouble |
+| Top-5 за найближчим терміном, потім назвою | `topByExpiry`: sorted → limit → toList |
+| Пошук за назвою | `findByName`: filter → findFirst (Optional) |
+
+Додатково: `distinct().count()` за equals/hashCode ЛР №3; дворівневе групування за формою та MedicineKind (зірочка). Список не мутується, порядок груп стабільний. Дублікати зберігаються в іменах, статистиці та групуванні; пошук повертає перший збіг. Top-N допускає 0, за завеликого N повертає всі, від'ємне N відхиляється.
+
+Зберігаються всі попередні CSV, класи й 27 попередніх JUnit-тестів. Додано 15 JUnit-тестів у `tests/MedicineQueriesTest.java` та `data/stream-boundaries.csv`. Перевіряються межа 30, однакові терміни, порядок, дублікати, відсутність мутації, порожні колекції та еквівалентність старих розділів.
+
+### Збирання та запуск
+
+Windows (PowerShell):
+```powershell
+.\mvnw.cmd clean test
+.\mvnw.cmd verify
+.\mvnw.cmd package
+java -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 -jar target\apteka-4.0.0.jar
+java -jar target\apteka-4.0.0.jar --input data\stream-boundaries.csv --output out\boundaries.txt
+```
+
+Ubuntu/macOS:
+```bash
+./mvnw clean test
+./mvnw verify
+./mvnw package
+java -jar target/apteka-4.0.0.jar
+```
+
+На стандартному наборі: 6 записів, середня ціна 95.17 грн, мінімум 30 днів, 2 рецептурних, середня оцінка доступності 62.05, 6 унікальних. Новий розділ: Азитроміцин (30 днів), Капсули=2, Таблетки=4, сума 571.00 грн, мінімум 45.50 грн, максимум 150.00 грн. Top-5: Азитроміцин, Амоксицилін, Ібупрофен, Цетрин, Парацетамол. Порожній CSV зберігає старе повідомлення; запити для порожнього списку повертають порожні колекції/Optional та статистику count=0.
+
+Докладні пояснення: [REPORT.md](REPORT.md).

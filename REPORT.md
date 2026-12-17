@@ -591,3 +591,147 @@ java -jar target\apteka-3.0.0.jar
 ## 15. Висновки
 
 Модель «Аптеки» перебудовано на абстрактний клас `Medicine` з двома підтипами, enum `MedicineKind` та узгодженими `equals`/`hashCode`. Оцінка доступності обчислюється поліморфно, без розгалуження за типом. Попередні показники, формат CSV і всі 10 старих тестів збережено, додано 17 нових. Отримана ієрархія та колекція `List<Medicine>` є основою для наступної роботи з потоками (Stream API) і складеними запитами.
+
+
+---
+
+# Лабораторна робота №4 — Потокова обробка даних у Java-проєкті
+
+## 1. Тема, номер і варіант
+
+ЛР №4, варіант 11 «Аптека», Копчекчі М. М. Java 21, VS Code, PowerShell (Windows 11). Репозиторій: https://github.com/kohana1232/kzp-labs-kopchekchi . Базова версія — v3.0.0; нова — 4.0.0, гілка lab04.
+
+## 2. Мета
+
+Замінити основні циклові обчислення декларативними конвеєрами Stream API, зберегти поведінку ЛР №1–3, реалізувати п'ять запитів, Optional-пошук та перевірити еквівалентність.
+
+## 3. Стан до і після
+
+До: Main.createReport накопичував суму, мінімум, кількість рецептурних у циклі; createAvailabilitySection накопичував оцінки та будував HashSet.
+Після: статистика цін, min, filter/count, map/joining, mapToDouble/average та distinct/count. Нові чисті запити винесено в MedicineQueries; Main лише форматує вивід. Цикли для аргументів і CSV з номерами помилкових рядків залишені, бо це I/O та діагностика, а не аналітичні запити.
+
+## 4. Контракт даних
+
+Незмінний `List<Medicine>`, підтипи PrescriptionMedicine та FreeMedicine, enum MedicineKind (PRESCRIPTION, FREE), record ExpiryPrescription. Поля: назва, форма, скінченна невід'ємна ціна, невід'ємний термін, категорія (визначає рецепт). CSV UTF-8: name;form;price;daysToExpire;prescription. Рівність за підтипом, назвою та формою. Відносні дні у CSV зафіксовано від контрольної referenceDate = 2026-12-17; не змінюються залежно від системного часу. Поріг 30 днів включно, N = 5. Нуль означає останній/поточний день.
+
+## 5. П'ять потокових запитів
+
+| Метод | Джерело й pipeline | Тип результату |
+|---|---|---|
+| expiringSoon | List<Medicine> → stream → filter(days ≤ 30) → toList | List<Medicine> |
+| names | stream → map(getName) → toList | List<String> |
+| countByForm | stream → collect(groupingBy(getForm, TreeMap::new, counting())) | Map<String, Long> |
+| priceStatistics | stream → collect(summarizingDouble(getPrice)) | DoubleSummaryStatistics |
+| topByExpiry | stream → sorted(comparingInt(days).thenComparing(name)) → limit(N) → toList | List<Medicine> |
+
+Запити не мутують джерело, не мають ручних циклів та if/switch за підтипом. Після зміни формату колекції новий незалежний запит створює свій stream. Операція distinct для унікальних використовує equals/hashCode ЛР №3.
+
+## 6. Групування та статистика
+
+Ключ — існуюче поле String form (згідно з варіантом), а не нова довільна категорія. TreeMap задає стабільний природний порядок ключів; counting дає Long. Кожен рядок, зокрема дубльований, враховується в назвах, групуванні й ціні. Для input.csv: Капсули=2, Таблетки=4; count=6, sum=571.00, min=45.50, max=150.00, avg=95.17 грн. Locale.ROOT фіксує десяткову крапку. Для пустого списку count=0, sum=0, avg=0, min=+Infinity, max=-Infinity; форматування виводить «немає даних». CLI порожнього CSV зберігає старе повідомлення.
+
+Додаткове завдання: вкладене groupingBy за формою випуску та типом MedicineKind. Наприклад, Капсули={PRESCRIPTION=1, FREE=1}; Таблетки={PRESCRIPTION=1, FREE=3}. Дворівневе групування перевіряється тестом.
+
+## 7. Компаратор
+
+`Comparator.comparingInt(Medicine::getDaysToExpire).thenComparing(Medicine::getName)` — термін за зростанням, назва природним порядком за зростанням. Методичка визначає саме найближчий термін, тому reversed() не застосовується до цього основного ключа: це помилково дало б найдальші терміни. Спочатку sorted, потім limit(5). Для стандартних даних: Азитроміцин (30), Амоксицилін (90), Ібупрофен (180), Цетрин (250), Парацетамол (300). У граничному наборі Альфа перед Бета при однакових 30 днях. N=0 — порожньо, N>розмір — всі, N<0 — IllegalArgumentException.
+
+## 8. Optional
+
+`filter(medicine -> medicine.getName().equals(name)).findFirst()` шукає точну назву з урахуванням регістру, повертає перший запис у початковому порядку; при відсутності — Optional.empty(). Пошук Парацетамолу в контрольному файлі знаходить ціну 45.50 грн. Пошук «Невідомий препарат» повертає порожній Optional. Main через map/toString/orElse форматує результат без get() без перевірки.
+
+## 9. Еквівалентність
+
+| Цикл / попередня реалізація | Stream API | Контрольний результат |
+|---|---|---|
+| Підсумувати ціни, поділити на кількість | summarizingDouble / getAverage | 6; 95.17 грн |
+| Math.min у циклі | mapToInt / min | 30 днів |
+| if (prescription) count++ | filter / count | 2 |
+| Накопичення availabilityScore | mapToDouble / average | 62.05 |
+| Дописування рядка у StringBuilder | map / joining | Ті самі шість рядків у тому самому порядку |
+| new HashSet<>(medicines).size() | distinct / count | 6 (у duplicates.csv — 3) |
+
+Контрольні розділи ЛР №1–3 зберігаються як незмінний префікс нового звіту. Перевіряються повні рядки циклової та потокової реалізацій на input.csv, duplicates.csv та stream-boundaries.csv; скрипт також порівнює фактичні попередні файли input/errors/duplicates до і після рефакторингу.
+
+## 10. Тестування
+
+27 JUnit-тестів попередньої роботи залишено без змін. Нові 15 тестів MedicineQueriesTest:
+- відбір 0/29/30/31, map з дублями;
+- усі агрегати статистики, ключі та порядок груп;
+- top-5, однаковий термін, N=0, N>розміру, N<0;
+- перший із дубльованих результатів, відсутня назва;
+- distinct за попереднім контрактом, різні підтипи;
+- порожня колекція та повідомлення замість Infinity/NaN;
+- відсутність мутації (ідентичність елементів і порядок);
+- дворівневе групування;
+- відповідність boundaries CSV, еквівалентність циклам і новий розділ.
+
+Контрольний набір stream-boundaries.csv: 7 рядків, 6 унікальних, 4 записи проходять фільтр; ціни sum=280, avg=40, min=10, max=70. Групи: Капсули=3, Сироп=1, Таблетки=3. Top-5: Епсилон(0), Гамма(29), Альфа(30), Бета(30), Дельта(31). Пошук «Альфа» повертає перший запис (20 грн, 30 днів).
+
+## 11. Інфраструктура
+
+Java 21, Maven Wrapper, JUnit 5, PMD (збережено), SpotBugs (додано check на verify, версія 4.9.7.0 з методички), Maven Shade (виконуваний JAR). Версія pom.xml 4.0.0. CI успадковує три ОС: ubuntu-latest, windows-latest, macos-15-intel; додається тригер lab04. Артефакт target/apteka-4.0.0.jar.
+
+Windows: `mvnw.cmd clean test`, `mvnw.cmd verify`, `mvnw.cmd package`, `java -jar target/apteka-4.0.0.jar`.
+Unix: відповідні `./mvnw` команди. Verify включає test і package.
+CI: https://github.com/kohana1232/kzp-labs-kopchekchi/actions
+Теги: https://github.com/kohana1232/kzp-labs-kopchekchi/tags
+
+## 12. GitHub Issues і Pull Request
+
+Робота в окремій гілці lab04. Після локальних перевірок створюються або використовуються Issues за п'ятьма запитами, Optional, тестами, документацією, CI; опис PR містить посилання Closes #N. Номери й посилання публікацій додаються після їх фактичного створення; не вигадуються.
+
+## 13. Порівняння реалізацій
+
+Потоки відокремлюють умови, перетворення та накопичення; методи мають чіткий результат і перевіряються незалежно. Перевага — декларативний опис та повторне використання, а не гарантія меншого часу. Сортування всього списку перед limit коректніше, але має вартість. Для шести записів паралельний потік недоцільний.
+
+## 14. Академічна доброчесність
+
+Інструмент: ChatGPT. Запит студента: виконати ЛР №4 за методичкою, використати той самий варіант 11 і репозиторій ЛР №1–3. ШІ допоміг розібрати вимоги, запропонував і підготував конвеєри, тестові дані, тести, автоматизацію, документацію та пояснення. Прийняті в реалізації рішення: незмінний CSV, відокремлений клас запитів, TreeMap, повне сортування за найближчою придатністю, відносні дні, незалежні тести. Відхилено довільну зміну формату, паралельний потік для малого набору та reversed() для найближчого терміну. Локальний Java-стенд перевірив 15 нових сценаріїв (без Maven/JUnit runner); офіційні JUnit та статичні аналізатори перевіряються Maven у репозиторії. Внесок студента: надання методички й попередньої версії, запуск на власному середовищі, перевірка результатів та підготовка пояснень; результати фактичних перевірок фіксуються окремо.
+
+## 15. Контрольні питання
+
+1. Колекція зберігає елементи; потік описує одноразове обчислення над джерелом.
+2. Джерело → проміжні операції → кінцева операція.
+3. Проміжні операції не обчислюють результат до виклику кінцевої.
+4. filter залишає елементи, для яких Predicate<T> повертає true.
+5. map перетворює T на R; mapToDouble створює примітивний DoubleStream без boxing.
+6. distinct усуває рівні елементи за equals/hashCode; для аптеки це підтип, назва, форма.
+7. sorted().limit(N) обирає перші N з усього відсортованого списку; limit(N).sorted() сортує лише початкові N.
+8. Кінцева операція запускає конвеєр і матеріалізує результат, наприклад toList, collect, count.
+9. joining об'єднує рядки, за потреби із роздільником, префіксом і суфіксом.
+10. groupingBy класифікує елементи за ключем і збирає результати в Map.
+11. groupingBy(classifier, summingDouble(valueMapper)) обчислює суму групи.
+12. DoubleSummaryStatistics містить count, sum, min, max, average.
+13. Порожній потік: count=0, sum=0, average=0, min=+Infinity, max=-Infinity; у звіті потрібна перевірка count.
+14. comparing або comparingInt задає основний ключ, thenComparing — наступний при рівності.
+15. reversed після thenComparing переверне весь складений порядок; перед thenComparing — лише основний. У нашому варіанті основний порядок за зростанням.
+16. Optional явно представляє відсутній результат, зменшує ризик помилки null.
+17. orElse повертає резервне значення, orElseThrow кидає виняток, ifPresent виконує дію за наявності.
+18. Зовнішнє накопичення у forEach має побічний ефект, ускладнює незалежність і паралельність; collector безпечніше описує накопичення.
+19. Треба порівняти значення, формат, порядок, дублікати, граничні й порожні дані, помилки та відсутність мутації.
+20. Паралельність виправдана за великих незалежних задач, малої вартості поділу й перевіреної відсутності побічних ефектів; продуктивність треба вимірювати.
+
+## 16. Висновки
+
+Методи MedicineQueries реалізують усі запити варіанта 11, підтримують відтворюваний порядок, Optional і вкладене групування. Старі обчислення рефакторовано без зміни контрольного префікса звіту. Це основа подальшого розширення компонентів обробки даних, файлів і помилок.
+
+
+### Lab 4: actual GitHub issue references
+
+| Issue | Change and validation |
+|---|---|
+| #20 | Implement filter for 0-30 days inclusive; verify 29/30/31 and zero. |
+| #21 | Map Medicine objects to names without mutating input or silently dropping duplicates. |
+| #22 | Implement groupingBy and counting, deterministic TreeMap, and nested form/kind grouping. |
+| #23 | Implement summarizingDouble and preserve previous price statistics; handle empty data. |
+| #24 | Sort nearest expiry ascending, then name ascending; test ties and N boundaries. |
+| #25 | Return first exact-name match or Optional.empty; test duplicate key and absence. |
+| #26 | Keep all old tests, add 15 tests for streams, boundaries, duplicates, empty input and legacy equivalence. |
+| #27 | Update README, REPORT, Javadoc and academic-integrity section. |
+| #28 | Add SpotBugs, update version 4.0.0 and lab04 trigger; verify and upload JAR on three OS. |
+
+Local verification: Maven verify: BUILD SUCCESS; 42 tests passed; previous reports preserved; PMD and SpotBugs passed with targeted exclusions.
+
+
+PR: https://github.com/kohana1232/kzp-labs-kopchekchi/pulls?q=is%3Apr+head%3Alab04 
