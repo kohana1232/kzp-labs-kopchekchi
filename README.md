@@ -279,3 +279,36 @@ java -jar target/apteka-5.0.0.jar --import-records data/medicine-records.csv --e
 Заголовок за алфавітом Java-імен полів: `придатність,форма,назва,рецепт,ціна`. UTF-8 без BOM; LF між записами на всіх ОС; імпорт приймає LF і CRLF, зберігає перенесення всередині лапок. Експортер працює з будь-яким плоским анотованим класом. Файли `data/medicine-records.csv` (7 записів, включно з комою, лапками і multiline), `data/medicine-records-empty.csv`, `data/medicine-records-invalid.csv` демонструють коректний, порожній і пошкоджений випадки. Неправильні значення й файлові помилки зберігають cause.
 
 Окремий клас CsvStorageTest додає 18 тестів; загалом очікується 60 JUnit-тестів (42 попередні + 18). CI: Ubuntu, Windows, macOS; verify, запуск JAR, перевірка двох round-trip і публікація JAR та CSV/JSON-доказів.
+
+## Лабораторна робота №6 — Python, варіант 11 «Аптека»
+
+Версія Python-пакета: **6.0.0**. Попередній Java-проєкт 5.0.0 залишається без змін; Python-етап розташований у `python/`.
+
+Потрібен Python 3.11 або новіший, рекомендовано 3.12. З кореня репозиторію:
+
+```powershell
+cd python
+py -3 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -e ".[dev]"
+.\.venv\Scripts\python.exe -m kzp_lab06.cli data/input.csv reports/summary.txt
+.\.venv\Scripts\python.exe -m pytest -q
+.\.venv\Scripts\python.exe -m ruff check .
+.\.venv\Scripts\python.exe -m ruff format --check .
+.\.venv\Scripts\python.exe -m build
+.\.venv\Scripts\python.exe tools/verify_wheel.py
+.\.venv\Scripts\python.exe tools/benchmark.py --rows 30000
+```
+
+На Linux/macOS: використати `python3 -m venv .venv` і `.venv/bin/python` замість `.venv\Scripts\python.exe`.
+Після встановлення доступна також команда `kzp-lab06 data/input.csv reports/summary.txt` в активованому середовищі. Параметр `--stream` запускає потоковий спосіб, `--maximum-days 30` задає поріг (за замовчуванням 30 днів).
+
+- CSV: `name,form,price,days_left,prescription` (UTF-8, число з крапкою, true/false).
+- `src/kzp_lab06/`: моделі, loader, analysis, reporting, errors, cli.
+- `data/`: коректні, порожні, граничні й некоректні приклади.
+- `tests/`: 25 тестів поведінки, які запускаються pytest.
+- `reports/expected-summary.txt`: повний очікуваний звіт.
+- `tools/`: перевірка wheel у чистому середовищі та вимірювання пам'яті (зірочка).
+- `DataError`: код CLI 1, рядок/поле/причина; успіх 0, помилки аргументів 2.
+- [Python CI](https://github.com/kohana1232/kzp-labs-kopchekchi/actions/workflows/python-ci.yml): Ubuntu, Windows, macOS, тести, Ruff, wheel, артефакти.
+
+Докладний опис, тести, результати й контрольні питання: [REPORT.md](REPORT.md).
