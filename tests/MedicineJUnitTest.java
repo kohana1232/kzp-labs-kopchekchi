@@ -19,13 +19,13 @@ class MedicineJUnitTest {
     @Test
     void emptyName() {
         assertThrows(IllegalArgumentException.class,
-            () -> new Medicine("", "Таблетки", 50, 30, false));
+            () -> Medicine.create("", "Таблетки", 50, 30, false));
     }
 
     @Test
     void negativePrice() {
         assertThrows(IllegalArgumentException.class,
-            () -> new Medicine("Ліки", "Таблетки", -10, 30, false));
+            () -> Medicine.create("Ліки", "Таблетки", -10, 30, false));
     }
 
     @Test
@@ -52,7 +52,7 @@ class MedicineJUnitTest {
     @Test
     void zeroValues() {
         Medicine medicine =
-            new Medicine("Тест", "Таблетки", 0, 0, false);
+            Medicine.create("Тест", "Таблетки", 0, 0, false);
 
         assertEquals(0, medicine.getPrice());
         assertEquals(0, medicine.getDaysToExpire());
@@ -61,13 +61,13 @@ class MedicineJUnitTest {
     @Test
     void nullName() {
         assertThrows(NullPointerException.class,
-            () -> new Medicine(null, "Таблетки", 50, 30, false));
+            () -> Medicine.create(null, "Таблетки", 50, 30, false));
     }
 
     @Test
     void nanPrice() {
         assertThrows(IllegalArgumentException.class,
-            () -> new Medicine(
+            () -> Medicine.create(
                 "Ліки", "Таблетки", Double.NaN, 30, false));
     }
 
