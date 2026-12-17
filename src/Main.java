@@ -4,14 +4,13 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.DoubleSummaryStatistics;
 import java.util.List;
 import java.util.Locale;
 import java.util.stream.Collectors;
 
 /**
- * Лабораторні роботи №1–4. Варіант 11 — Аптека.
+ * Лабораторні роботи №1–5. Варіант 11 — Аптека.
  * Читає CSV, виконує потокові запити до поліморфної колекції
  * та формує текстовий звіт зі збереженням попередніх показників.
  */
@@ -27,6 +26,9 @@ public class Main {
     public static void main(String[] args) {
         Path input = Path.of("data", "input.csv");
         Path output = Path.of("out", "report.txt");
+        Path export = Path.of("out", "medicines.csv");
+        Path importRecords = null;
+        Path json = null;
 
         for (int i = 0; i < args.length; i++) {
             switch (args[i]) {
@@ -47,6 +49,27 @@ public class Main {
                     }
                     output = Path.of(args[++i]);
                     break;
+                case "--export":
+                    if (i + 1 >= args.length) {
+                        System.err.println("Не вказано шлях після --export");
+                        return;
+                    }
+                    export = Path.of(args[++i]);
+                    break;
+                case "--import-records":
+                    if (i + 1 >= args.length) {
+                        System.err.println("Не вказано шлях після --import-records");
+                        return;
+                    }
+                    importRecords = Path.of(args[++i]);
+                    break;
+                case "--json":
+                    if (i + 1 >= args.length) {
+                        System.err.println("Не вказано шлях після --json");
+                        return;
+                    }
+                    json = Path.of(args[++i]);
+                    break;
                 default:
                     System.err.println("Невідомий параметр: " + args[i]);
                     printHelp();
@@ -55,26 +78,83 @@ public class Main {
         }
 
         try {
-            List<Medicine> medicines = readData(input);
+            if (importRecords != null) {
+                checkPaths(importRecords, export, json);
+                System.out.print(storageSection(MedicineCsv.read(importRecords), export, json));
+                return;
+            }
+            checkPaths(input, export, json, output);
+            Repository<Medicine> repository = readData(input);
+            List<Medicine> medicines = repository.all();
+            Repository<MedicineRecord> records = new Repository<>();
+            medicines.stream().map(MedicineRecord::fromMedicine).forEach(records::add);
             if (medicines.isEmpty()) {
                 System.out.println(EMPTY_REPORT);
+                System.out.print(storageSection(records, export, json));
                 return;
             }
             String report = createReport(medicines)
                     + createAvailabilitySection(medicines)
-                    + createStreamSection(medicines);
+                    + createStreamSection(medicines)
+                    + storageSection(records, export, json);
             System.out.print(report);
             saveReport(output, report);
             System.out.println("Звіт збережено: " + output);
+        } catch (DataStorageException exception) {
+            throw new IllegalStateException("Помилка сховища: " + exception.getMessage(), exception);
         } catch (IOException | SecurityException e) {
             System.err.println("Помилка роботи з файлом: " + e.getMessage());
         }
     }
 
+    /* Шляхи вхідного і вихідних файлів не повинні збігатися. */
+    private static void checkPaths(Path... paths) throws DataStorageException {
+        List<Path> normalized = java.util.Arrays.stream(paths)
+                .filter(java.util.Objects::nonNull)
+                .map(path -> path.toAbsolutePath().normalize()).toList();
+        if (normalized.stream().distinct().count() != normalized.size()) {
+            throw new DataStorageException("Вхідний та вихідні файли повинні мати різні шляхи");
+        }
+    }
+
+    /* Експортує знімок, відновлює всі поля та перевіряє рівність списків. */
+    static String storageSection(Repository<MedicineRecord> records, Path export, Path json)
+            throws DataStorageException {
+        List<MedicineRecord> original = records.all();
+        CsvExporter<MedicineRecord> csvExporter = new CsvExporter<>(MedicineRecord.class);
+        csvExporter.write(export, original);
+        Repository<MedicineRecord> restored = MedicineCsv.read(export);
+        boolean equal = original.equals(restored.all());
+        if (!equal) {
+            throw new DataStorageException("Round-trip: відновлені записи відрізняються");
+        }
+        if (json != null) {
+            new JsonExporter<>(MedicineRecord.class).write(json, original);
+        }
+        String document = StorageFiles.read(export);
+        String key = original.isEmpty() ? "немає записів" : String.format(Locale.ROOT,
+                "%s + %s: %d", original.getFirst().name(), original.getFirst().form(),
+                restored.find(record -> record.name().equals(original.getFirst().name())
+                        && record.form().equals(original.getFirst().form())).size());
+        return String.format(Locale.ROOT,
+                "--- Сховище й CSV-експорт (ЛР №5) ---%n"
+                + "Записів у сховищі: %d%n"
+                + "CSV-записів із заголовком: %d%n"
+                + "Фізичних CSV-рядків: %d%n"
+                + "Відновлених об'єктів: %d%n"
+                + "Заголовок: %s%n"
+                + "Пошук за ключем: %s%n"
+                + "Round-trip: %s%n"
+                + "CSV-файл: %s%n",
+                original.size(), CsvParser.parseDocument(document).size(),
+                document.lines().count(), restored.all().size(),
+                String.join(",", csvExporter.header()), key, equal, export);
+    }
+
     /* Зберігає попереднє читання й діагностику некоректних CSV-рядків. */
-    private static List<Medicine> readData(Path input) throws IOException {
+    private static Repository<Medicine> readData(Path input) throws IOException {
         List<String> lines = Files.readAllLines(input, StandardCharsets.UTF_8);
-        List<Medicine> medicines = new ArrayList<>();
+        Repository<Medicine> medicines = new Repository<>();
         for (int i = 0; i < lines.size(); i++) {
             try {
                 medicines.add(Medicine.fromCsv(lines.get(i)));
@@ -186,10 +266,13 @@ public class Main {
 
     /* Виводить довідку. */
     private static void printHelp() {
-        System.out.println("Лабораторна №4. Варіант 11 — Аптека.");
+        System.out.println("Лабораторна №5. Варіант 11 — Аптека.");
         System.out.println("Параметри:");
         System.out.println("  --help          Показати довідку");
         System.out.println("  --input ШЛЯХ    Вхідний CSV-файл");
         System.out.println("  --output ШЛЯХ   Файл результатів");
+        System.out.println("  --export ШЛЯХ   CSV з заголовком (out/medicines.csv)");
+        System.out.println("  --import-records ШЛЯХ   Імпорт нового CSV та round-trip");
+        System.out.println("  --json ШЛЯХ     Додатковий JSON-експорт");
     }
 }
